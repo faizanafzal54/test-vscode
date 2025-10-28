@@ -578,8 +578,10 @@ export class RunInTerminalTool extends Disposable implements IToolImpl {
 				);
 				if (pollingResult && pollingResult.modelOutputEvalResponse) {
 					resultText += `\n\ The command became idle with output:\n${pollingResult.modelOutputEvalResponse}`;
+					toolSpecificData.capturedOutput = pollingResult.modelOutputEvalResponse;
 				} else if (pollingResult) {
 					resultText += `\n\ The command is still running, with output:\n${pollingResult.output}`;
+					toolSpecificData.capturedOutput = pollingResult.output;
 				}
 
 				return {
@@ -636,6 +638,12 @@ export class RunInTerminalTool extends Disposable implements IToolImpl {
 			try {
 				let strategy: ITerminalExecuteStrategy;
 				const commandDetection = toolTerminal.instance.capabilities.get(TerminalCapability.CommandDetection);
+				if (commandDetection?.currentCommand) {
+					const params = new URLSearchParams(toolTerminal.instance.resource.query);
+					params.set('command', commandDetection.currentCommand.id);
+					const commandUri = toolTerminal.instance.resource.with({ query: params.toString() || undefined });
+					toolSpecificData.terminalCommandUri = commandUri.toJSON();
+				}
 				switch (toolTerminal.shellIntegrationQuality) {
 					case ShellIntegrationQuality.None: {
 						strategy = this._instantiationService.createInstance(NoneExecuteStrategy, toolTerminal.instance, () => toolTerminal.receivedUserInput ?? false);
@@ -662,6 +670,9 @@ export class RunInTerminalTool extends Disposable implements IToolImpl {
 				toolTerminal.receivedUserInput = false;
 				if (token.isCancellationRequested) {
 					throw new CancellationError();
+				}
+				if (executeResult.output !== undefined) {
+					toolSpecificData.capturedOutput = executeResult.output;
 				}
 
 				this._logService.debug(`RunInTerminalTool: Finished \`${strategy.type}\` execute strategy with exitCode \`${executeResult.exitCode}\`, result.length \`${executeResult.output?.length}\`, error \`${executeResult.error}\``);
